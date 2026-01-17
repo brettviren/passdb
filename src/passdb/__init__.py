@@ -137,27 +137,42 @@ def exec(subcommand, entry_name):
     subprocess.run(cmd, shell=True, check=True)
 
 @cli.command()
-def audit():
-    """Audit the entire password store for formatting errors."""
-    store_path = os.environ.get("PASSWORD_STORE_DIR", os.path.expanduser("~/.password-store"))
+@click.argument("search_string", required=False)
+def audit(search_string=None):
+    """Audit the entire password store (or entries matching SEARCH_STRING) for formatting errors."""
+    
+    # Use 'pass git ls-files' to get the list of entries, which returns paths ending in .gpg.
+    cmd = ["pass", "git", "ls-files"]
+    
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    
+    if result.returncode != 0:
+        click.echo(f"Error running 'pass git ls-files': {result.stderr}", err=True)
+        sys.exit(1)
+        
+    all_gpg_files = result.stdout.splitlines()
+    
+    entries = []
+    for path in all_gpg_files:
+        if path.endswith(".gpg"):
+            entry_name = path[:-4] # Remove .gpg extension
+            
+            # Apply search filter if provided
+            if search_string is None or search_string in entry_name:
+                entries.append(entry_name)
+
     count = 0
     errors = 0
     
-    for root, _, files in os.walk(store_path):
-        for file in files:
-            if file.endswith(".gpg"):
-                count += 1
-                rel_path = os.path.relpath(os.path.join(root, file), store_path)
-                entry_name = rel_path.replace(".gpg", "")
-                
-                # Fetch raw content directly to bypass GPG if just checking syntax
-                # but using 'pass show' is safer to ensure decryption works.
-                try:
-                    PassDB(entry_name)
-                except Exception as e:
-                    click.echo(f"[FAIL] {entry_name}: {e}", err=True)
-                    errors += 1
-                    
+    for entry_name in entries:
+        count += 1
+        try:
+            # Attempt to initialize PassDB, which fetches and parses the entry
+            PassDB(entry_name)
+        except Exception as e:
+            click.echo(f"[FAIL] {entry_name}: {e}", err=True)
+            errors += 1
+            
     click.echo(f"\nAudit complete. Scanned: {count}, Errors: {errors}")
 
 if __name__ == "__main__":

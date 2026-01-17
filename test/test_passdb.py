@@ -1,6 +1,8 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from passdb import PassDB  # Assuming your script is named passdb.py
+from passdb import cli
+from click.testing import CliRunner
 
 # --- Fixtures ---
 
@@ -72,8 +74,6 @@ def test_circular_dependency(mock_pass_show):
 # --- Shell Export Tests ---
 
 def test_shell_output_sanitization(mock_pass_show, capsys):
-    from passdb import cli
-    from click.testing import CliRunner
     
     content = "secret\nexec aider: run-command\napi key: 12345"
     mock_pass_show.return_value = MagicMock(returncode=0, stdout=content)
@@ -95,9 +95,6 @@ def test_exec_command_invocation(mock_pass_show):
     )
     mock_pass_show.return_value = MagicMock(returncode=0, stdout=content)
     
-    from passdb import cli
-    from click.testing import CliRunner
-    
     with patch("subprocess.run") as mock_exec:
         # Mocking the first call (pass show) and second call (the actual exec)
         mock_exec.side_effect = [
@@ -111,3 +108,82 @@ def test_exec_command_invocation(mock_pass_show):
         assert result.exit_code == 0
         # Verify that the command was interpolated before execution
         mock_exec.assert_called_with("aider --model o1-preview", shell=True, check=True)
+
+# --- Audit Command Tests ---
+
+def test_audit_with_search_string():
+    runner = CliRunner()
+    
+    # Mock subprocess.run for both 'pass git ls-files' and subsequent 'pass show' calls
+    with patch("subprocess.run") as mock_run:
+        
+        # Setup side effect for subprocess.run calls:
+        # 1. pass git ls-files -> returns list of entries (including non-matching ones)
+        # 2. pass show web/google -> returns valid content
+        # 3. pass show web/amazon -> returns invalid content (to trigger error)
+        
+        mock_run.side_effect = [
+            # 1. pass git ls-files (Returns all files)
+            MagicMock(returncode=0, stdout="web/google.gpg\nweb/amazon.gpg\nother/entry.gpg\n"),
+            
+            # 2. pass show web/google (Success)
+            MagicMock(returncode=0, stdout="secret_google\nuser: user@google.com"),
+            
+            # 3. pass show web/amazon (Failure - invalid format)
+            MagicMock(returncode=0, stdout="secret_amazon\nkey: value\ninvalid line"),
+        ]
+        
+        # We search for "web/"
+        result = runner.invoke(cli, ["audit", "web/"])
+        
+        assert result.exit_code == 0
+        
+        # Check that 'pass git ls-files' was called without arguments
+        mock_run.call_args_list[0].assert_called_with(
+            ['pass', 'git', 'ls-files'], capture_output=True, text=True
+        )
+        
+        # Check that 'pass show' was called only for entries matching "web/"
+        # Call 1: pass git ls-files
+        # Call 2: pass show web/google
+        # Call 3: pass show web/amazon
+        assert mock_run.call_args_list[1].args[0] == ['pass', 'show', 'web/google']
+        assert mock_run.call_args_list[2].args[0] == ['pass', 'show', 'web/amazon']
+        assert len(mock_run.call_args_list) == 3
+        
+        # Check output summary
+        assert "Scanned: 2, Errors: 1" in result.output
+        assert "[FAIL] web/amazon:" in result.output
+        
+        
+def test_audit_no_search_string():
+    runner = CliRunner()
+    
+    with patch("subprocess.run") as mock_run:
+        
+        # 1. pass git ls-files -> returns list of all entries
+        # 2. pass show entry1 -> success
+        # 3. pass show entry2 -> success
+        
+        mock_run.side_effect = [
+            # 1. pass git ls-files
+            MagicMock(returncode=0, stdout="entry1.gpg\nentry2.gpg\n"),
+            
+            # 2. pass show entry1 (Success)
+            MagicMock(returncode=0, stdout="secret1\nkey: value1"),
+            
+            # 3. pass show entry2 (Success)
+            MagicMock(returncode=0, stdout="secret2\nkey: value2"),
+        ]
+        
+        result = runner.invoke(cli, ["audit"])
+        
+        assert result.exit_code == 0
+        
+        # Check that 'pass git ls-files' was called
+        mock_run.call_args_list[0].assert_called_with(
+            ['pass', 'git', 'ls-files'], capture_output=True, text=True
+        )
+        
+        # Check output summary
+        assert "Scanned: 2, Errors: 0" in result.output
