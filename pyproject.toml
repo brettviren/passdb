@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-passdb = "passdb:cli"
+passdb = "passdb.cli:cli"
 
 [build-system]
 requires = ["setuptools>=61"]
