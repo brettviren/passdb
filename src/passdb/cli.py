@@ -85,16 +85,32 @@ class PassDB:
         
         return value
 
-@click.group()
+cmddef = dict(context_settings = dict(auto_envvar_prefix='PASSDB',
+                                      show_default=True,
+                                      help_option_names=['-h', '--help']))
+@click.group(**cmddef)
 def cli():
-    """passdb: A database and execution wrapper for ZX2C4 pass."""
+    """
+    passdb: A database and execution wrapper for ZX2C4 pass.
+
+    The first line of any entry in your password store is still interpreted as a secret.
+
+    Every subsequent line is interpreted either as a key/value pair or text.
+
+    A key/value pair are separated by an initial colon (":").  Keys may have
+    spaces.  Values may be have multiple lines when separated by a newline
+    followed by whitespace.  Any line that lacks a colon and whitespace prefix
+    is considered part of a text block.
+    """
     pass
 
 @cli.command()
 @click.argument("key_name")
 @click.argument("entry_name")
 def key(key_name, entry_name):
-    """Return the value for KEY_NAME in entry ENTRY_NAME."""
+    """
+    Return the value for KEY_NAME in entry ENTRY_NAME.
+    """
     db = PassDB(entry_name)
     if key_name in db.resolved_data:
         click.echo(db.resolved_data[key_name])
@@ -103,16 +119,43 @@ def key(key_name, entry_name):
         sys.exit(1)
 
 @cli.command()
-@click.option("-s", "--shell-type", type=click.Choice(["bash", "fish"]), default="bash")
-@click.option("-k", "--key", "target_key", help="Specific key to export.")
-@click.option("-p", "--prefix", default="", help="Prefix for variable names.")
+@click.option("-s", "--shell-type", default="auto",
+              help="Shell syntax to emit, auto looks for a SHELL env var", 
+              type=click.Choice(["auto", "bash", "fish"]))
+@click.option("-k", "--key", "target_keys",
+              help="Specific key to export.", multiple=True,)
+@click.option("-p", "--prefix", default="",
+              help="Prefix for variable names.")
 @click.argument("entry_name")
-def shell(shell_type, target_key, prefix, entry_name):
-    """Generate shell code to set environment variables."""
-    db = PassDB(entry_name)
-    items = {target_key: db.resolved_data[target_key]} if target_key else db.resolved_data
+def shell(shell_type, target_keys, prefix, entry_name):
+    """
+    Emit shell environment variable settings.
+
+    Shell environment variables are defined by line written as:
+
+        env VARIABLE: VALUE
     
+    If one or more -k/--key options are given then only those specific "env"
+    variables are emitted.  Otherwise, all are.
+
+    Any space or other character not valid in an environment variable is
+    converted to underscore ("_").
+    """
+    db = PassDB(entry_name)
+    if target_keys:
+        items = {f'env {key}': db.resolved_data[f'env {key}'] for key in target_keys}
+    else:
+        items = db.resolved_data
+    
+    if shell_type == "auto":
+        shell_type = os.environ.get("SHELL", "bash")
+        shell_type = shell_type.split("/")[-1]
+
     for k, v in items.items():
+        if not k.startswith("env "):
+            continue
+        k = k[4:]
+
         # Sanitize key name: spaces to underscores, remove non-alphanumeric
         var_name = f"{prefix}{re.sub(r'[^a-zA-Z0-9_]', '_', k)}"
         if shell_type == "fish":
