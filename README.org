@@ -1,0 +1,79 @@
+#+title: passdb
+
+This package provides a command line program =passdb= to help turn your [[https://www.passwordstore.org/][zx2cf pass]] password store into a little encrypted DB with some interpretation to help use your secrets in a secure way.
+
+The =passdb= program will run =pass= to get password store entries and interpret the content in the following way:
+
+1. First line is the secret, available as the =_secret= key.
+2. Subsequent lines are interpreted as key/value pairs.
+3. Keys are separated from values by an initial colon (":").
+4. Values may have f-string like formatting using other keys.
+5. Keys may have spaces in them.
+6. Some keys are marked special with a prefix (=env= and =exec=).
+7. Values may span multiple lines when lines are delimited by newline plus leading whitespace.
+
+This is best shown with an example
+
+#+begin_example
+  $ pass com/example/passdb
+  MySuperSecretPassword
+  resource: my-resource-name
+  domain: service.example.com
+  url: https://{resource}.{domain}
+  env MY_API_URL: {url}
+  env MY_API_PASS: {_secret}
+  note: This {domain} is not a real host.
+    But, this gives the gist.
+  exec my-client: echo pretend run of my_client -p {_secret} {url}
+#+end_example
+
+* Individual keys
+
+#+begin_example
+  $ passdb key url com/example/passdb
+  https://my-resource-name.service.example.com
+
+  $ passdb key _secret com/example/passdb
+  MySuperSecretPassword
+#+end_example
+
+Any ={key}= format code in a value is expanded with the other key's value.  The
+=_secret= key implicitly refers to the first line.
+
+* Shell environment management 
+
+You can define keys with the =env= prefix and =passdb= will use them to emit shell environment settings.
+
+#+begin_example
+  # emit shell settings for all "env" lines
+  $ passdb shell com/example/passdb
+  set -gx MY_API_URL 'https://my-resource-name.service.example.com';
+  set -gx MY_API_PASS 'MySuperSecretPassword';
+
+  # emit for specific shell 
+  $ passdb shell -s bash com/example/passdb
+  export MY_API_URL='https://my-resource-name.service.example.com';
+  export MY_API_PASS='MySuperSecretPassword';
+
+  # Select one or more "env" lines specifically
+  $ passdb shell -k MY_API_URL com/example/passdb
+  set -gx MY_API_URL 'https://my-resource-name.service.example.com';
+#+end_example
+
+* Executing command lines
+
+You can define keys with the =exec= prefix and =passdb= will execute them.
+
+#+begin_example
+  $ passdb exec my-client com/example/passdb
+  pretend run of my_client -p MySuperSecretPassword https://my-resource-name.service.example.com
+#+end_example
+
+
+* todo
+
+- [ ] allow reference to an =env= key without the prefix in ={format}= codes
+- [ ] allow =exec= lines to include vars defined by =env= lines
+- [ ] gracefully handle non key/value lines to produces a =_text= key/value
+- [ ] emit completion shell settings
+- [ ] add install method to use =passdb= as =pass db= 
