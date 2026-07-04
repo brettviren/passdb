@@ -1,7 +1,7 @@
 [project]
 name = "passdb"
 version = "0.1.0"
-description = "Add your description here"
+description = "Layer simple records on top of your zx2cf pass password store"
 readme = {file = "README.org", content-type = "text/org"}
 authors = [
     { name = "Brett Viren", email = "brett.viren@gmail.com" }
