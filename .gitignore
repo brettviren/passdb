@@ -13,3 +13,4 @@ wheels/
 .beads*
 *.md
 uv.lock
+.python-version
