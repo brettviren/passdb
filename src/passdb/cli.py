@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # -*- python -*-
 # /// script
-# dependencies = ["click"]
+# dependencies = ["click>=8.4.2"]
 # ///
 
 import os
