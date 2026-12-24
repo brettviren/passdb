@@ -111,9 +111,35 @@ def cli():
 
 add_completions(cli, "passdb")
 
+MAX_ENTRIES = 200               # to offer in one shell completion
+
+def complete_entry(ctx, param, incomplete):
+    """Entry names, from the file names in the store.  Nothing is decrypted."""
+    try:
+        head, _, tail = incomplete.rpartition("/")
+        if incomplete.startswith("/") or ".." in head.split("/"):
+            return []           # outside of the store
+        store = os.environ.get("PASSWORD_STORE_DIR") or Path.home() / ".password-store"
+        top = os.path.join(store, head)
+        found = []
+        for where, dirs, files in os.walk(top):
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".")
+                             and (where != top or d.startswith(tail)))
+            for name in sorted(files):
+                entry = os.path.relpath(os.path.join(where, name), store)
+                if not entry.endswith(".gpg") or re.search(r"[\s,]", entry):
+                    continue    # click's shell code would split the name
+                if entry[:-4].startswith(incomplete):
+                    found.append(entry[:-4])
+            if len(found) >= MAX_ENTRIES:
+                break
+        return found[:MAX_ENTRIES]
+    except Exception:  # a traceback would garble the command line being typed
+        return []
+
 @cli.command()
 @click.argument("key_name")
-@click.argument("entry_name")
+@click.argument("entry_name", shell_complete=complete_entry)
 def key(key_name, entry_name):
     """
     Return the value for KEY_NAME in entry ENTRY_NAME.
@@ -133,7 +159,7 @@ def key(key_name, entry_name):
               help="Specific key to export.", multiple=True,)
 @click.option("-p", "--prefix", default="",
               help="Prefix for variable names.")
-@click.argument("entry_name")
+@click.argument("entry_name", shell_complete=complete_entry)
 def shell(shell_type, target_keys, prefix, entry_name):
     """
     Emit shell environment variable settings.
@@ -172,7 +198,7 @@ def shell(shell_type, target_keys, prefix, entry_name):
 
 @cli.command()
 @click.argument("subcommand")
-@click.argument("entry_name")
+@click.argument("entry_name", shell_complete=complete_entry)
 def exec(subcommand, entry_name):
     """Execute a command defined in the 'exec SUBCOMMAND' key."""
     db = PassDB(entry_name)
@@ -187,7 +213,7 @@ def exec(subcommand, entry_name):
     subprocess.run(cmd, shell=True, check=True)
 
 @cli.command()
-@click.argument("search_string", required=False)
+@click.argument("search_string", required=False, shell_complete=complete_entry)
 def audit(search_string=None):
     """Audit the entire password store (or entries matching SEARCH_STRING) for formatting errors."""
     

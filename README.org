@@ -90,6 +90,9 @@ You can define keys with the =exec= prefix and =passdb= will execute them.
 For zsh, put =fpath+=~/.zfunc= before =compinit= in =~/.zshrc=.  An existing file is
 only overwritten with =-f/--force=.
 
+Besides commands and options, this completes entry names from the file names in the
+password store.  Keys in an entry do not complete as that would need to decrypt it.
+
 * todo
 
 - [ ] allow reference to an =env= key without the prefix in ={format}= codes
