@@ -78,11 +78,21 @@ You can define keys with the =exec= prefix and =passdb= will execute them.
   pretend run of my_client -p MySuperSecretPassword https://my-resource-name.service.example.com
 #+end_example
 
+* Shell completion
+
+#+begin_example
+  $ passdb completions              # print code for the current shell
+  $ passdb completions -s fish      # or for bash, zsh
+  $ passdb completions -i           # install it where bash or fish finds it
+  $ passdb completions -s zsh -o ~/.zfunc/_passdb
+#+end_example
+
+For zsh, put =fpath+=~/.zfunc= before =compinit= in =~/.zshrc=.  An existing file is
+only overwritten with =-f/--force=.
 
 * todo
 
 - [ ] allow reference to an =env= key without the prefix in ={format}= codes
 - [ ] allow =exec= lines to include vars defined by =env= lines
 - [ ] gracefully handle non key/value lines to produces a =_text= key/value
-- [ ] emit completion shell settings
 - [ ] add install method to use =passdb= as =pass db= 

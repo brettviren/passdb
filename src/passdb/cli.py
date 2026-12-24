@@ -11,6 +11,11 @@ import re
 import click
 from pathlib import Path
 
+try:
+    from passdb.completions import add_completions
+except ImportError:  # run directly as a script
+    from completions import add_completions
+
 class PassDB:
     def __init__(self, name):
         self.name = name
@@ -103,6 +108,8 @@ def cli():
     is considered part of a text block.
     """
     pass
+
+add_completions(cli, "passdb")
 
 @cli.command()
 @click.argument("key_name")
